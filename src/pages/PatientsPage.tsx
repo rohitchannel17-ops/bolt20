@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { 
   User, Search, Filter, Plus, Eye, MessageSquare, 
   Calendar, BarChart3, Heart, Clock, Star, Phone,
-  Mail, MapPin, Edit, Trash2, AlertTriangle
+  Mail, MapPin, Trash2, AlertTriangle
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -153,6 +153,42 @@ function PatientsPage() {
   const handleViewPatient = (patient: Patient) => {
     setSelectedPatient(patient);
     setShowPatientModal(true);
+  };
+
+  const handleDeletePatient = (patientId: string) => {
+    // Show confirmation dialog
+    if (!window.confirm('Are you sure you want to remove this patient from your list? This will not delete their account, but will remove them from your patient roster.')) {
+      return;
+    }
+
+    try {
+      // Remove patient from local state
+      setPatients(prev => prev.filter(p => p.id !== patientId));
+      
+      // Find patient data for the toast message
+      const patientToRemove = patients.find(p => p.id === patientId);
+      const patientName = patientToRemove?.name || 'Patient';
+      
+      // Update bookings to mark them as cancelled for this therapist-patient relationship
+      const allBookings = JSON.parse(localStorage.getItem('mindcare_bookings') || '[]');
+      const updatedBookings = allBookings.map((booking: any) => {
+        // If this booking is between the current therapist and the patient being removed
+        if ((booking.therapistName === user?.name || booking.therapistId === user?.id) && 
+            booking.patientId === patientId) {
+          return { ...booking, status: 'cancelled', cancelledBy: 'therapist' };
+        }
+        return booking;
+      });
+      localStorage.setItem('mindcare_bookings', JSON.stringify(updatedBookings));
+      
+      // Dispatch custom event for real-time updates
+      window.dispatchEvent(new CustomEvent('mindcare-data-updated'));
+      
+      toast.success(`${patientName} has been removed from your patient list.`);
+    } catch (error) {
+      toast.error('Failed to remove patient. Please try again.');
+      console.error('Error removing patient:', error);
+    }
   };
 
   return (
@@ -374,10 +410,11 @@ function PatientsPage() {
                   </button>
                 </div>
                 <div className="flex space-x-2">
-                  <button className="p-2 text-gray-500 hover:text-green-600 transition-colors">
-                    <Edit className="w-4 h-4" />
-                  </button>
-                  <button className="p-2 text-gray-500 hover:text-red-600 transition-colors">
+                  <button 
+                    onClick={() => handleDeletePatient(patient.id)}
+                    className="p-2 text-gray-500 hover:text-red-600 transition-colors"
+                    title="Remove patient from your list"
+                  >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -536,6 +573,22 @@ function PatientsPage() {
                       {selectedPatient.notes}
                     </p>
                   </div>
+                </div>
+
+                {/* Delete Patient Option in Modal */}
+                <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => {
+                      handleDeletePatient(selectedPatient.id);
+                      setShowPatientModal(false);
+                    }}
+                    className="w-full py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors font-medium flex items-center justify-center space-x-2"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Remove Patient from My List</span>
+                  </motion.button>
                 </div>
               </div>
             </motion.div>
